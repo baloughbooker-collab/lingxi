@@ -1,0 +1,41 @@
+{
+  "name": "lingxi-agi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lingxi AGI — Jarvis-style voice-first vibe coding desktop companion",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build:renderer": "npx.cmd vite build",
+    "build": "node scripts/build-electron.mjs && npx.cmd vite build",
+    "typecheck": "npx.cmd tsc --noEmit",
+    "spike:agy": "node scripts/spike-agy.mjs",
+    "spike:qwen": "node scripts/spike-qwen-realtime.mjs",
+    "spike:kws": "node scripts/spike-kws.mjs",
+    "spike:orchestrator-tools": "node scripts/spike-orchestrator-tools.mjs",
+    "setup:kws": "node scripts/setup-kws-model.mjs",
+    "smoke:electron": "node scripts/smoke-electron.mjs",
+    "pack:dir": "npm run build && electron-builder --win dir",
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "gate:fast": "node scripts/gate-fast.mjs"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sherpa-onnx-node": "^2.0.3",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

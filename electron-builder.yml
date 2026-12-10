@@ -1,0 +1,52 @@
+appId: com.lingxi.agi
+productName: Lingxi AGI
+copyright: Copyright © 2026 Lingxi AGI
+
+directories:
+  output: release
+  buildResources: build
+
+# 只收运行必需的文件：打包后的主进程/预加载/渲染层 + 依赖 + 运行时资源。
+files:
+  - dist/**/*
+  - package.json
+  - '!**/*.map'
+  - '!release/**'
+  - '!src/**'
+  - '!electron/**'
+  - '!docs/**'
+  - '!scripts/**'
+  - '!resources/**'
+  - '!node_modules/.cache/**'
+  - '!node_modules/**/{test,tests,__tests__,example,examples,docs,doc}/**'
+  - '!node_modules/**/*.{md,markdown,ts,tsx,map}'
+
+# sherpa-onnx 的 .node/.dll 必须落到 app.asar.unpacked 才能被 require 正常加载
+asarUnpack:
+  - node_modules/sherpa-onnx-node/**
+  - node_modules/sherpa-onnx-win-x64/**
+  - node_modules/sherpa-onnx-*/**
+
+# KWS 模型不进 asar：进程内通过 process.resourcesPath/models 读取
+extraResources:
+  - from: resources/models
+    to: models
+    filter:
+      - '**/*'
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  allowElevation: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false

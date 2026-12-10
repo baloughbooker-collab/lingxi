@@ -1,0 +1,182 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { app, safeStorage } from 'electron';
+import type { LingxiConfig, ProjectWhitelistItem } from '../../../src/shared/types';
+
+const DEFAULT_PROJECTS: ProjectWhitelistItem[] = [
+  {
+    id: 'lingxi-agi',
+    name: 'lingxi-agi',
+    aliases: ['灵犀', 'lingxi', '灵犀项目'],
+    path: 'g:\\antigravity\\lingxi-agi',
+    defaultAgent: 'agy',
+  },
+];
+
+function createDefaultConfig(): LingxiConfig {
+  return {
+    dashscopeApiKey: process.env.DASHSCOPE_API_KEY ?? '',
+    dashscopeWorkspaceId: process.env.DASHSCOPE_WORKSPACE_ID ?? '',
+    realtimeEndpoint: process.env.DASHSCOPE_REALTIME_URL ?? '',
+    realtimeModel: process.env.DASHSCOPE_REALTIME_MODEL ?? 'qwen3.8-omni-flash-realtime',
+    voice: process.env.DASHSCOPE_VOICE ?? 'Tina',
+    wakeWordHotkey: 'Alt+Shift+Space',
+    silenceTimeoutSec: 25,
+    autoLaunch: false,
+    taskVoiceFeedback: true,
+    workspaceRoot: 'g:\\antigravity',
+    activeProjectId: 'lingxi-agi',
+    projects: DEFAULT_PROJECTS,
+  };
+}
+
+let dotEnvLoaded = false;
+
+/**
+ * 应用根目录存在 .env 时，把 KEY=VALUE 注入 process.env（已存在的环境变量优先）。
+ * 只在首次 load() 时读取一次；文件缺失或解析失败则静默回退。
+ */
+function loadDotEnvFile(): void {
+  if (dotEnvLoaded) return;
+  dotEnvLoaded = true;
+  try {
+    const envPath = path.join(app.getAppPath(), '.env');
+    if (!fs.existsSync(envPath)) return;
+    const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || process.env[key] !== undefined) continue;
+      let value = line.slice(eq + 1).trim();
+      if (
+        value.length >= 2 &&
+        ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+      ) {
+        value = value.slice(1, -1);
+      }
+      process.env[key] = value;
+    }
+  } catch {
+    // .env 不可读时沿用系统环境变量
+  }
+}
+
+interface StoredConfigFile extends Omit<LingxiConfig, 'dashscopeApiKey'> {
+  dashscopeApiKeyEncrypted?: string;
+  dashscopeApiKeyPlain?: string;
+}
+
+export class ConfigStore {
+  private readonly dataDir: string;
+  private readonly configPath: string;
+  private cached: LingxiConfig | null = null;
+
+  constructor(customDataDir?: string) {
+    this.dataDir = customDataDir ?? path.join(app.getPath('appData'), 'lingxi-agi');
+    this.configPath = path.join(this.dataDir, 'config.json');
+  }
+
+  getDataDir(): string {
+    return this.dataDir;
+  }
+
+  load(): LingxiConfig {
+    if (this.cached) {
+      return this.cached;
+    }
+
+    loadDotEnvFile();
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    const defaults = createDefaultConfig();
+
+    if (!fs.existsSync(this.configPath)) {
+      this.cached = defaults;
+      this.save(defaults);
+      return defaults;
+    }
+
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) as Partial<StoredConfigFile>;
+      const apiKey = this.decryptApiKey(raw) || process.env.DASHSCOPE_API_KEY || '';
+      const {
+        dashscopeApiKeyEncrypted: _enc,
+        dashscopeApiKeyPlain: _plain,
+        ...cleanRaw
+      } = raw;
+      const model = cleanRaw.realtimeModel ?? defaults.realtimeModel;
+      const rawVoice = cleanRaw.voice ?? defaults.voice;
+      const normalizedVoice =
+        model.includes('qwen3.8-omni') && rawVoice === 'longanqian_v3.1' ? 'Tina' : rawVoice;
+
+      const merged: LingxiConfig = {
+        ...defaults,
+        ...cleanRaw,
+        dashscopeApiKey: apiKey,
+        realtimeModel: model,
+        voice: normalizedVoice,
+        wakeWordHotkey: cleanRaw.wakeWordHotkey || defaults.wakeWordHotkey,
+        projects:
+          Array.isArray(cleanRaw.projects) && cleanRaw.projects.length > 0
+            ? cleanRaw.projects
+            : defaults.projects,
+      };
+      this.cached = merged;
+      // Alt+Space 被 Windows 系统菜单占用：旧配置若仍是它则迁移到新默认值并立即回写磁盘
+      if (merged.wakeWordHotkey === 'Alt+Space') this.save({ ...merged, wakeWordHotkey: defaults.wakeWordHotkey });
+      return this.cached;
+    } catch {
+      this.cached = defaults;
+      return defaults;
+    }
+  }
+
+  save(partial: Partial<LingxiConfig>): LingxiConfig {
+    const current = this.cached ?? createDefaultConfig();
+    const defined: Partial<LingxiConfig> = {};
+    for (const [key, value] of Object.entries(partial)) {
+      if (value !== undefined) {
+        (defined as Record<string, unknown>)[key] = value;
+      }
+    }
+    const next: LingxiConfig = {
+      ...current,
+      ...defined,
+      projects: defined.projects ?? current.projects,
+    };
+
+    fs.mkdirSync(this.dataDir, { recursive: true });
+
+    const {
+      dashscopeApiKey,
+      dashscopeApiKeyEncrypted: _enc,
+      dashscopeApiKeyPlain: _plain,
+      ...rest
+    } = next as LingxiConfig & StoredConfigFile;
+    const toDisk: StoredConfigFile = { ...rest };
+    if (dashscopeApiKey) {
+      if (safeStorage.isEncryptionAvailable()) {
+        toDisk.dashscopeApiKeyEncrypted = safeStorage.encryptString(dashscopeApiKey).toString('base64');
+      } else {
+        toDisk.dashscopeApiKeyPlain = dashscopeApiKey;
+      }
+    }
+
+    fs.writeFileSync(this.configPath, JSON.stringify(toDisk, null, 2), 'utf-8');
+    this.cached = next;
+    return next;
+  }
+
+  private decryptApiKey(raw: Partial<StoredConfigFile>): string {
+    if (raw.dashscopeApiKeyEncrypted && safeStorage.isEncryptionAvailable()) {
+      try {
+        return safeStorage.decryptString(Buffer.from(raw.dashscopeApiKeyEncrypted, 'base64'));
+      } catch {
+        return '';
+      }
+    }
+    return raw.dashscopeApiKeyPlain ?? '';
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+resources/models/*/*.onnx
+resources/models/*/*.tar.bz2
+*.log
+output/
+release/
+*.exe
+*.blockmap
+node_modules/.cache/
+.agents/skills/**/*.bak
