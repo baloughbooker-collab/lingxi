@@ -88,6 +88,8 @@ export function toOrbState(voiceState: VoiceState): OrbVisualState {
 const MAX_TRANSCRIPTS = 60;
 const GREETING_PROMPT =
   '（系统指令，不要复述这句话）请按你的人设，结合当前时间段和系统提示里的看板未完成任务，用一两句话简短地向用户问候；如果看板有未完成或进行中的任务，顺带提一句当前重点任务，并问一句今天想先处理什么。';
+const WAKE_REPLY_PROMPT =
+  '（系统指令，不要复述这句话）用户刚呼叫唤醒了你，请用最简短自然的一句话应答（例如「我在，请说」或「在呢，有什么事？」），不要寒暄也不要展开长篇介绍。';
 
 /** B-1 违约检测：仅当模型口头承诺“这就/已派给…”但本轮零工具调用时触发纠偏。 */
 const DISPATCH_PROMISE_RE =
@@ -416,7 +418,7 @@ export class LingxiOrchestrator {
     return this.voiceState !== 'STANDBY' && this.voiceState !== 'ERROR';
   }
 
-  async startSession(options: { greeting?: boolean; ptt?: boolean } = {}): Promise<void> {
+  async startSession(options: { greeting?: boolean; wakeReply?: boolean; ptt?: boolean } = {}): Promise<void> {
     if (options.ptt !== undefined) {
       this.voiceInputMode = options.ptt ? 'ptt' : 'vad';
     }
@@ -434,8 +436,10 @@ export class LingxiOrchestrator {
     await task;
   }
 
-  private async runStartSession(options: { greeting?: boolean } = {}): Promise<void> {
+  private async runStartSession(options: { greeting?: boolean; wakeReply?: boolean } = {}): Promise<void> {
     const greeting = Boolean(options.greeting);
+    const wakeReply = !greeting && Boolean(options.wakeReply);
+    const openingPrompt = greeting ? GREETING_PROMPT : wakeReply ? WAKE_REPLY_PROMPT : null;
     const cfg = this.options.loadConfig();
     const session = ++this.sessionSeq;
 
@@ -444,7 +448,7 @@ export class LingxiOrchestrator {
     this.projectName =
       cfg.projects.find((p) => p.id === cfg.activeProjectId)?.name ?? cfg.projects[0]?.name ?? '闲聊';
     // 连接期间先占住状态，麦克风等连上再开
-    this.setVoiceState(greeting ? 'GREETING' : 'LISTENING');
+    this.setVoiceState(openingPrompt ? 'GREETING' : 'LISTENING');
 
     if (!cfg.dashscopeApiKey.trim()) {
       this.failStart('未配置 DashScope API Key：请在设置里填写后再开始对话');
@@ -484,11 +488,11 @@ export class LingxiOrchestrator {
     this.provider = provider;
     this.bind(provider);
     this.pushTranscript('system', '已连接实时语音。');
-    if (greeting) {
-      // 问候语播报完（response_done）后自动进入倾听并开麦
+    if (openingPrompt) {
+      // 问候/唤醒应答播报完（response_done）后自动进入倾听并开麦
       this.beginTurn('greeting', '');
       this.responsePending = true;
-      provider.sendTextPrompt(GREETING_PROMPT);
+      provider.sendTextPrompt(openingPrompt);
       this.restartSpeechWatchdog();
       return;
     }
@@ -526,12 +530,12 @@ export class LingxiOrchestrator {
     this.setVoiceState('STANDBY');
   }
 
-  /** 热键 / 托盘：有会话则挂断，否则开始倾听。 */
-  async toggleSession(): Promise<void> {
+  /** 热键 / 托盘：有会话则挂断，否则开始倾听（热键可传 wakeReply: true）。 */
+  async toggleSession(options?: { wakeReply?: boolean }): Promise<void> {
     if (this.isActive()) {
       await this.stopSession('已挂断。');
     } else {
-      await this.startSession();
+      await this.startSession({ wakeReply: options?.wakeReply });
     }
   }
 

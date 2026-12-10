@@ -31,8 +31,8 @@ const MAX_SAMPLES_PER_FEED = 8000;
 export interface WakeWordHost {
   isActive(): boolean;
   isPttHolding(): boolean;
-  /** 命中唤醒词后开启带问候的语音会话 */
-  startSession(): void;
+  /** 命中唤醒词后开启带简短应答的语音会话 */
+  startSession(options?: { greeting?: boolean; wakeReply?: boolean }): void;
 }
 
 /** 唤醒帧与会话帧同规格：20ms = 640 字节，base64 后 880 字符；超限直接丢弃 */
@@ -122,7 +122,7 @@ export class WakeWordController {
     this.lastHit = keyword;
     this.kws.reset();
     this.sync();
-    this.host.startSession();
+    this.host.startSession({ wakeReply: true });
     return true;
   }
 

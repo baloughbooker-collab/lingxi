@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   LingxiConfigView,
   LingxiSnapshot,
@@ -339,6 +339,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       <button className="float-chip" onClick={() => window.lingxi?.closeChat()}>
         收回聊天
       </button>
+      <button
+        className="float-chip danger"
+        onClick={() => window.lingxi?.quitApp()}
+        title="退出灵犀"
+      >
+        退出
+      </button>
     </div>
   );
 
@@ -392,6 +399,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
           </button>
           <button className="float-chip" onClick={onCollapse}>
             收起
+          </button>
+          <button
+            className="float-chip danger"
+            onClick={() => window.lingxi?.quitApp()}
+            title="退出灵犀"
+          >
+            退出
           </button>
         </div>
       </div>

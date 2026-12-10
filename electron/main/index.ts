@@ -875,14 +875,38 @@ function canApplyAutoLaunch(): boolean {
   return process.platform === 'win32' && app.isPackaged;
 }
 
+function isAutoLaunchApplied(): boolean {
+  if (!canApplyAutoLaunch()) return false;
+  try {
+    const settings = app.getLoginItemSettings({
+      path: process.execPath,
+      args: ['--autolaunch'],
+    });
+    return Boolean(settings.openAtLogin || settings.executableWillLaunchAtLogin);
+  } catch {
+    return false;
+  }
+}
+
 function applyAutoLaunch(enabled: boolean): boolean {
   if (!canApplyAutoLaunch()) return false;
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    path: process.execPath,
-    args: ['--autolaunch'],
-  });
-  return enabled;
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      path: process.execPath,
+      args: ['--autolaunch'],
+    });
+    const applied = isAutoLaunchApplied();
+    if (enabled && !applied) {
+      lastError = '开机自启未能写入 Windows 启动项，请检查安全软件或系统启动设置是否拦截';
+    } else if (lastError?.startsWith('开机自启未能写入')) {
+      lastError = null;
+    }
+    return applied;
+  } catch (err) {
+    lastError = `开机自启设置失败：${err instanceof Error ? err.message : String(err)}`;
+    return false;
+  }
 }
 
 function maskApiKey(key: string): string {
@@ -905,7 +929,7 @@ function sanitizeConfig(cfg: LingxiConfig): LingxiConfigView {
     dashscopeApiKey: '',
     hasDashscopeApiKey: dashscopeApiKey.trim().length > 0,
     dashscopeApiKeyMasked: dashscopeApiKey.trim() ? maskApiKey(dashscopeApiKey.trim()) : '',
-    autoLaunchApplied: cfg.autoLaunch && canApplyAutoLaunch(),
+    autoLaunchApplied: cfg.autoLaunch && isAutoLaunchApplied(),
   };
 }
 
@@ -1259,7 +1283,7 @@ function registerHotkey(accelerator: string): void {
           void orchestrator.beginPushToTalk();
         }
       } else {
-        void orchestrator.toggleSession();
+        void orchestrator.toggleSession({ wakeReply: true });
       }
     });
     if (!registered) {
@@ -1311,6 +1335,7 @@ function createTray(): void {
           click: (item) => {
             configStore.save({ autoLaunch: item.checked });
             applyAutoLaunch(item.checked);
+            broadcastSnapshot();
           },
         },
         { type: 'separator' },
@@ -1747,7 +1772,9 @@ if (!gotLock) {
     createMainWindow();
     wakeController.sync();
     createTray();
-    registerHotkey(configStore.load().wakeWordHotkey || 'Alt+Shift+Space');
+    const startupCfg = configStore.load();
+    applyAutoLaunch(startupCfg.autoLaunch);
+    registerHotkey(startupCfg.wakeWordHotkey || 'Alt+Shift+Space');
     // 就绪后推一次静默晨报：同一天只推一次，且只在有 todo/doing 卡片时推
     maybePushMorningDigest();
     if (process.argv.includes('--board')) {

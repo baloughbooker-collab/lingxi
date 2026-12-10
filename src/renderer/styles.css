@@ -2145,6 +2145,12 @@ body,
   border-color: rgba(255, 255, 255, 0.24);
 }
 
+.float-chip.danger:hover {
+  color: var(--danger);
+  background: rgba(255, 97, 97, 0.14);
+  border-color: rgba(255, 97, 97, 0.34);
+}
+
 /* 聊天区右上角的「分离」入口：平时淡，鼠标进到聊天区才浮出来 */
 .transcript-main {
   position: relative;
