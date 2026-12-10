@@ -1,12 +1,41 @@
-node_modules/
-dist/
+# 环境与密钥
 .env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.json
+governance.lock.json
+
+# 依赖
+node_modules/
+node_modules/.cache/
+
+# 构建产物
+dist/
+build/
+out/
+target/
+release/
+output/
+*.exe
+*.msi
+*.blockmap
+*.app
+*.dmg
+
+# 日志与缓存
+*.log
+__pycache__/
+.venv/
+venv/
+.DS_Store
+
+# 本地大模型权重（体积大，按需单独下载）
 resources/models/*/*.onnx
 resources/models/*/*.tar.bz2
-*.log
-output/
-release/
-*.exe
-*.blockmap
-node_modules/.cache/
+
+# 项目内误放入的仓库副本（分享包解压残留）
+lingxi/
+
 .agents/skills/**/*.bak
