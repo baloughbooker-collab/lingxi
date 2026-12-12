@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('lingxi', {
   },
   getConfig: () => ipcRenderer.invoke('shot:get-config'),
   saveConfig: () => ipcRenderer.invoke('shot:get-config'),
+  browseFolder: async () => null,
+  manageProjects: async () => ({ view: await ipcRenderer.invoke('shot:get-config') }),
   checkEnvironment: () => ipcRenderer.invoke('shot:get-env'),
   testQwenConnection: () =>
     Promise.resolve({ ok: true, latencyMs: 118, endpoint: '', model: '', voice: '', message: 'ok' }),

@@ -2,6 +2,7 @@
   "name": "lingxi-agi",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Lingxi AGI — Jarvis-style voice-first vibe coding desktop companion",
   "main": "dist/main/index.cjs",
   "scripts": {
@@ -10,6 +11,9 @@
     "build:renderer": "npx.cmd vite build",
     "build": "node scripts/build-electron.mjs && npx.cmd vite build",
     "typecheck": "npx.cmd tsc --noEmit",
+    "test": "node scripts/test-safety-guard.mjs && node scripts/test-task-runner.mjs",
+    "guard:install": "node scripts/secret-prepush.mjs --install",
+    "guard:scan": "node scripts/secret-prepush.mjs --scan",
     "spike:agy": "node scripts/spike-agy.mjs",
     "spike:qwen": "node scripts/spike-qwen-realtime.mjs",
     "spike:kws": "node scripts/spike-kws.mjs",

@@ -86,6 +86,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const [savedHint, setSavedHint] = useState('');
   const [testingConn, setTestingConn] = useState(false);
   const [connResult, setConnResult] = useState<RealtimeConnectivityTestResult | null>(null);
+  /** 项目白名单操作进行中：按钮统一禁用，防连点 */
+  const [projectBusy, setProjectBusy] = useState(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 顶栏空白区辅助拖拽：只认左键，位移 > 2px 才算拖拽，绝不吞掉按钮点击 */
@@ -286,6 +288,42 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       });
     } finally {
       setTestingConn(false);
+    }
+  };
+
+  const applyProjectResult = (res: { view: LingxiConfigView; error?: string }) => {
+    applyConfigView(res.view);
+    if (res.error) flashSavedHint(res.error, 3600);
+  };
+
+  const handleBrowseProject = async () => {
+    if (!window.lingxi || projectBusy) return;
+    setProjectBusy(true);
+    try {
+      const dir = await window.lingxi.browseFolder();
+      if (dir) applyProjectResult(await window.lingxi.manageProjects('add', { path: dir }));
+    } finally {
+      setProjectBusy(false);
+    }
+  };
+
+  const handleRemoveProject = async (id: string) => {
+    if (!window.lingxi || projectBusy) return;
+    setProjectBusy(true);
+    try {
+      applyProjectResult(await window.lingxi.manageProjects('remove', { id }));
+    } finally {
+      setProjectBusy(false);
+    }
+  };
+
+  const handleSetActiveProject = async (id: string) => {
+    if (!window.lingxi || projectBusy) return;
+    setProjectBusy(true);
+    try {
+      applyProjectResult(await window.lingxi.manageProjects('setActive', { id }));
+    } finally {
+      setProjectBusy(false);
     }
   };
 
@@ -535,6 +573,42 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
 
       {showSettings && config && (
         <div className="settings-panel">
+          <label className="field-label">项目白名单（灵犀只在这些目录里改代码）</label>
+          {(config.projects.length ?? 0) === 0 ? (
+            <div className="field-hint">
+              还没有项目：先添加一个目录，灵犀才有地方派单改代码。语音里说目录名即可切换。
+            </div>
+          ) : (
+            config.projects.map((p) => (
+              <div className="project-row" key={p.id}>
+                <span className={`project-name${p.id === config.activeProjectId ? ' active' : ''}`}>{p.name}</span>
+                <span className="project-path" title={p.path}>
+                  {p.path}
+                </span>
+                {p.id !== config.activeProjectId && (
+                  <button
+                    className="mini-btn"
+                    disabled={projectBusy}
+                    onClick={() => void handleSetActiveProject(p.id)}
+                  >
+                    设为当前
+                  </button>
+                )}
+                <button
+                  className="mini-btn"
+                  disabled={projectBusy}
+                  onClick={() => void handleRemoveProject(p.id)}
+                >
+                  删除
+                </button>
+              </div>
+            ))
+          )}
+          <div className="project-add-row">
+            <button className="secondary-btn" disabled={projectBusy} onClick={() => void handleBrowseProject()}>
+              添加项目目录…
+            </button>
+          </div>
           <label className="field-label">
             DashScope API Key
             {config?.hasDashscopeApiKey && (

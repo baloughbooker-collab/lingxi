@@ -35,6 +35,9 @@ const api: LingxiIpcApi = {
   setIslandExpanded: (expanded) => ipcRenderer.invoke('lingxi:set-island-expanded', expanded),
   getConfig: () => ipcRenderer.invoke('lingxi:get-config'),
   saveConfig: (partial: Partial<LingxiConfig>) => ipcRenderer.invoke('lingxi:save-config', partial),
+  browseFolder: () => ipcRenderer.invoke('lingxi:browse-folder'),
+  manageProjects: (action: 'add' | 'remove' | 'setActive', payload: { id?: string; path?: string }) =>
+    ipcRenderer.invoke('lingxi:manage-projects', action, payload),
   checkEnvironment: () => ipcRenderer.invoke('lingxi:check-environment'),
   testQwenConnection: (input?: Partial<RealtimeConnectivityTestInput>) =>
     ipcRenderer.invoke('lingxi:test-qwen-connection', input),

@@ -141,13 +141,17 @@ export function firstSentence(text: string): string {
   return one.trim() || '任务完成';
 }
 
-/** 指令里点名了哪个项目就用哪个，否则回落到当前项目。 */
-function pickProject(cfg: LingxiConfig, instruction: string): ProjectWhitelistItem | null {
-  const named = cfg.projects.find(
-    (p) =>
-      instruction.includes(p.name) ||
+/**
+ * 指令里点名了哪个项目就用哪个，否则回落到当前项目。
+ * 真名命中优先于别名命中：唤醒词「灵犀」同时也是 lingxi-agi 的别名，几乎每条语音指令都带它，
+ * 不能让一个别名盖过指令里真正点名的项目（「灵犀，给 myapp 加个登录页」要落到 myapp）。
+ */
+export function pickProject(cfg: LingxiConfig, instruction: string): ProjectWhitelistItem | null {
+  const named =
+    cfg.projects.find((p) => p.name && instruction.includes(p.name)) ??
+    cfg.projects.find((p) =>
       p.aliases.some((alias) => alias.trim() !== '' && instruction.includes(alias)),
-  );
+    );
   return named ?? cfg.projects.find((p) => p.id === cfg.activeProjectId) ?? cfg.projects[0] ?? null;
 }
 
@@ -299,6 +303,18 @@ export class TaskRunner {
     const verdict = classifyRisk(instruction);
     const riskLevel: 'L1' | 'L2' | 'L3' = verdict.level;
 
+    // 绝对禁止（凭据外传 / 动系统目录）：用户点头也不放行，所以连审批卡都不发，直接拒绝
+    if (verdict.hardBlock) {
+      this.hooks.note?.(`已拒绝 · ${project.name}：${clip(instruction, 60)}（${verdict.reason}）`);
+      respond(
+        JSON.stringify({
+          ok: false,
+          error: `这条指令被安全守卫直接拒绝，不会派发，也不需要征询用户：${verdict.reason}。请原样告知用户原因，不要换个说法重试。`,
+        }),
+      );
+      return;
+    }
+
     const task: TaskSummary = {
       taskId: `task-${Date.now().toString(36)}-${++this.seq}`,
       projectId: project.id,
@@ -367,6 +383,19 @@ export class TaskRunner {
           riskLevel,
           riskReason: verdict.reason,
           note: `这是 L3 高危操作，已拦下等待用户确认（${verdict.reason}）。请原样转告用户风险，并问他同意还是拒绝；他表态后调用 respond_to_approval，批准前不要宣称任务已开始`,
+        }),
+      );
+      return;
+    }
+
+    // 三层后端全都不可用：提前把缺什么说清楚，不生成一条注定失败的任务
+    const backendReady = await this.hooks.adapter.isAvailable().catch(() => false);
+    if (!backendReady) {
+      respond(
+        JSON.stringify({
+          ok: false,
+          error:
+            '本地没有可用的派单后端：DS Bot 群聊、DSH 智能体、agy CLI 三层都没找到。装上任意一层即可派单；只装 agy CLI 也能跑完整闭环。',
         }),
       );
       return;

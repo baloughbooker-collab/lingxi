@@ -261,6 +261,12 @@ export interface LingxiConfigView extends Omit<LingxiConfig, 'dashscopeApiKey'> 
   autoLaunchApplied: boolean;
 }
 
+/** 项目白名单管理调用的返回：view 永远是最新配置视图，error 存在时给用户看。 */
+export interface ProjectManageResult {
+  view: LingxiConfigView;
+  error?: string;
+}
+
 export interface EnvironmentCheckResult {
   agyAvailable: boolean;
   agyPath?: string;
@@ -396,6 +402,13 @@ export interface LingxiIpcApi {
   getConfig(): Promise<LingxiConfigView>;
   /** dashscopeApiKey 浼犵┖瀛楃涓茶〃绀烘竻闄ゅ凡瀛?Key锛涗笉浼犲垯淇濈暀鍘熷€笺€?*/
   saveConfig(partial: Partial<LingxiConfig>): Promise<LingxiConfigView>;
+  /** 弹出系统目录选择框让用户挑项目目录；取消返回 null。 */
+  browseFolder(): Promise<string | null>;
+  /** 项目白名单管理：add（带 path）/ remove、setActive（带 id）；返回 { view, error? }。 */
+  manageProjects(
+    action: 'add' | 'remove' | 'setActive',
+    payload: { id?: string; path?: string },
+  ): Promise<ProjectManageResult>;
   checkEnvironment(): Promise<EnvironmentCheckResult>;
   testQwenConnection(
     input?: Partial<RealtimeConnectivityTestInput>,

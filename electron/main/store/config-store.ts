@@ -1,17 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
 import type { LingxiConfig, ProjectWhitelistItem } from '../../../src/shared/types';
-
-const DEFAULT_PROJECTS: ProjectWhitelistItem[] = [
-  {
-    id: 'lingxi-agi',
-    name: 'lingxi-agi',
-    aliases: ['灵犀', 'lingxi', '灵犀项目'],
-    path: 'g:\\antigravity\\lingxi-agi',
-    defaultAgent: 'agy',
-  },
-];
 
 function createDefaultConfig(): LingxiConfig {
   return {
@@ -24,10 +15,49 @@ function createDefaultConfig(): LingxiConfig {
     silenceTimeoutSec: 25,
     autoLaunch: false,
     taskVoiceFeedback: true,
-    workspaceRoot: 'g:\\antigravity',
-    activeProjectId: 'lingxi-agi',
-    projects: DEFAULT_PROJECTS,
+    workspaceRoot: os.homedir(),
+    // 白名单默认为空：项目目录是每台机器自己的事，新用户在设置面板里添加
+    activeProjectId: '',
+    projects: [],
   };
+}
+
+/**
+ * 项目白名单落盘/读取前的整型：字段补齐、路径必须为绝对路径、按 id 去重。
+ * 不在这里校验目录是否存在——目录可能暂时被移走或还没建好，把既有条目悄悄丢掉反而危险；
+ * 「添加目录」时的存在性校验由主进程 IPC 负责，能给用户明确的错误提示。
+ */
+export function normalizeProjects(projects: unknown): ProjectWhitelistItem[] {
+  if (!Array.isArray(projects)) return [];
+  const seen = new Set<string>();
+  const out: ProjectWhitelistItem[] = [];
+  for (const raw of projects as Array<Record<string, unknown>>) {
+    const projectPath = typeof raw?.path === 'string' ? raw.path.trim() : '';
+    if (!projectPath || !path.isAbsolute(projectPath)) continue;
+    const name =
+      typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : path.basename(projectPath) || projectPath;
+    let id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : name.toLowerCase();
+    while (seen.has(id)) id = `${id}-${seen.size + 1}`;
+    seen.add(id);
+    const aliases = Array.isArray(raw?.aliases)
+      ? (raw.aliases as unknown[]).map((a) => String(a).trim()).filter(Boolean)
+      : [];
+    const defaultAgent =
+      typeof raw?.defaultAgent === 'string' && raw.defaultAgent
+        ? (raw.defaultAgent as ProjectWhitelistItem['defaultAgent'])
+        : 'agy';
+    out.push({
+      id,
+      name,
+      aliases,
+      path: projectPath,
+      defaultAgent,
+      ...(typeof raw?.lastConversationId === 'string' && raw.lastConversationId
+        ? { lastConversationId: raw.lastConversationId }
+        : {}),
+    });
+  }
+  return out;
 }
 
 let dotEnvLoaded = false;
@@ -118,10 +148,11 @@ export class ConfigStore {
         realtimeModel: model,
         voice: normalizedVoice,
         wakeWordHotkey: cleanRaw.wakeWordHotkey || defaults.wakeWordHotkey,
-        projects:
+        projects: normalizeProjects(
           Array.isArray(cleanRaw.projects) && cleanRaw.projects.length > 0
             ? cleanRaw.projects
             : defaults.projects,
+        ),
       };
       this.cached = merged;
       // Alt+Space 被 Windows 系统菜单占用：旧配置若仍是它则迁移到新默认值并立即回写磁盘
@@ -144,8 +175,12 @@ export class ConfigStore {
     const next: LingxiConfig = {
       ...current,
       ...defined,
-      projects: defined.projects ?? current.projects,
+      projects: normalizeProjects(defined.projects ?? current.projects),
     };
+    // 当前项目被移出白名单后落到第一个，保证 activeProjectId 永远指向白名单内的条目
+    if (next.activeProjectId && !next.projects.some((p) => p.id === next.activeProjectId)) {
+      next.activeProjectId = next.projects[0]?.id ?? '';
+    }
 
     fs.mkdirSync(this.dataDir, { recursive: true });
 

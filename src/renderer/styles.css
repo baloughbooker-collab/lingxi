@@ -930,6 +930,64 @@ body,
   gap: var(--space-xs);
 }
 
+/* 项目白名单：一行一个项目（名字 + 路径 + 操作），设置抽屉内随面板滚动 */
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-caption);
+}
+
+.project-name {
+  flex: 0 0 auto;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+
+.project-name.active {
+  color: var(--ink);
+}
+
+.project-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-subtle);
+}
+
+.project-add-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.mini-btn {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.mini-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.mini-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
 .conn-result {
   font-size: var(--text-caption);
   line-height: 1.45;

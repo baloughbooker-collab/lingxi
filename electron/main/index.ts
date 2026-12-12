@@ -8,6 +8,7 @@ import {
   Notification,
   Tray,
   app,
+  dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
@@ -1588,6 +1589,63 @@ function registerIpc(): void {
     broadcastSnapshot();
     return sanitizeConfig(saved);
   });
+
+  ipcMain.handle('lingxi:browse-folder', async () => {
+    const res = await dialog.showOpenDialog({
+      title: '选择项目目录',
+      properties: ['openDirectory'],
+    });
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+
+  ipcMain.handle(
+    'lingxi:manage-projects',
+    (_event, action: 'add' | 'remove' | 'setActive', payload: { id?: string; path?: string }) => {
+      const fail = (error: string) => ({ view: sanitizeConfig(configStore.load()), error });
+      const cfg = configStore.load();
+      if (action === 'add') {
+        const rawPath = String(payload?.path ?? '').trim();
+        if (!rawPath) return fail('没有拿到目录路径');
+        if (!path.isAbsolute(rawPath)) return fail(`请用绝对路径（当前是：${rawPath}）`);
+        let stat: fs.Stats;
+        try {
+          stat = fs.statSync(rawPath);
+        } catch {
+          return fail(`目录不存在：${rawPath}`);
+        }
+        if (!stat.isDirectory()) return fail(`这不是一个目录：${rawPath}`);
+        const normalized = path.normalize(rawPath);
+        if (cfg.projects.some((p) => p.path.toLowerCase() === normalized.toLowerCase())) {
+          return fail(`这个目录已经在白名单里：${normalized}`);
+        }
+        const base = path.basename(normalized) || normalized;
+        const taken = new Set(cfg.projects.map((p) => p.id));
+        let id = base.toLowerCase();
+        while (taken.has(id)) id = `${id}-${taken.size + 1}`;
+        configStore.save({
+          projects: [...cfg.projects, { id, name: base, aliases: [], path: normalized, defaultAgent: 'agy' }],
+          ...(cfg.projects.length === 0 ? { activeProjectId: id } : {}),
+        } as Partial<LingxiConfig>);
+      } else if (action === 'remove') {
+        const id = String(payload?.id ?? '');
+        const next = cfg.projects.filter((p) => p.id !== id);
+        if (next.length === cfg.projects.length) return fail(`白名单里没有这个项目：${id}`);
+        configStore.save({
+          projects: next,
+          ...(cfg.activeProjectId === id ? { activeProjectId: next[0]?.id ?? '' } : {}),
+        } as Partial<LingxiConfig>);
+      } else if (action === 'setActive') {
+        const id = String(payload?.id ?? '');
+        if (!cfg.projects.some((p) => p.id === id)) return fail(`白名单里没有这个项目：${id}`);
+        configStore.save({ activeProjectId: id } as Partial<LingxiConfig>);
+      } else {
+        return fail(`未知操作：${String(action)}`);
+      }
+      broadcastSnapshot();
+      rebuildTrayMenu();
+      return { view: sanitizeConfig(configStore.load()) };
+    },
+  );
 
   ipcMain.handle('lingxi:check-environment', async () => {
     const res = await checkEnvironment();

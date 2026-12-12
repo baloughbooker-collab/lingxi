@@ -55,7 +55,7 @@ const project = {
   id: 'lingxi-agi',
   name: 'lingxi-agi',
   aliases: ['灵犀'],
-  path: 'g:\\antigravity\\lingxi-agi',
+  path: 'C:\\code\\lingxi-agi',
   defaultAgent: 'dsh',
 }
 
@@ -112,7 +112,7 @@ const configView = {
   autoLaunch: false,
   autoLaunchApplied: false,
   taskVoiceFeedback: true,
-  workspaceRoot: 'g:\\antigravity',
+  workspaceRoot: 'C:\\code',
   activeProjectId: project.id,
   projects: [project],
   dsBotGroup: '灵犀AGI开发组',
@@ -264,7 +264,7 @@ const islandVariants = [
         cardId: 'shot-card-1',
         title: '实施T-09分层结构化记忆与Git实时锚定',
         instruction: '继续把 T-09 做完',
-        projectPath: 'g:\\antigravity\\lingxi-agi',
+        projectPath: 'C:\\code\\lingxi-agi',
         blockers: ['head-changed'],
         messages: ['HEAD 已经从 a1b2c3d 变成 d4e5f6a', '工作区有 3 个未提交改动'],
         createdAt: now - 10_000,

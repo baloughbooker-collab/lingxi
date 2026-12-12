@@ -38,4 +38,7 @@ resources/models/*/*.tar.bz2
 # 项目内误放入的仓库副本（分享包解压残留）
 lingxi/
 
+# 本机快捷方式：里面存的是这台机器的绝对路径，换台机器就失效
+*.lnk
+
 .agents/skills/**/*.bak

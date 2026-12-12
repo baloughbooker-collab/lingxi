@@ -102,7 +102,7 @@ const configView = {
   autoLaunch: false,
   autoLaunchApplied: false,
   taskVoiceFeedback: true,
-  workspaceRoot: 'g:\\antigravity',
+  workspaceRoot: 'C:\\code',
   activeProjectId: project.id,
   projects: [project],
   dsBotGroup: '灵犀AGI开发组',
